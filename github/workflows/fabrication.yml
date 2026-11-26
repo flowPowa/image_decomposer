@@ -1,0 +1,72 @@
+# Fabrication automatique du logiciel par GitHub.
+#
+# - À chaque nouvelle étiquette de version (ex. v1.0.0) : tests, puis fabrication
+#   du .exe Windows et de la version Linux, déposés dans la page « Releases ».
+# - Lancement manuel (onglet Actions → Fabrication → Run workflow) : tests et
+#   fabrication, fichiers téléchargeables en bas de la page du lancement.
+name: Fabrication
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: rustup update stable && rustup default stable
+      - run: cargo test --release
+
+  publication:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Créer la page de version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${{ github.ref_name }}" --repo "${{ github.repository }}" --title "${{ github.ref_name }}" --generate-notes
+
+  fabrication:
+    needs: [tests, publication]
+    if: ${{ !cancelled() && needs.tests.result == 'success' && needs.publication.result != 'failure' }}
+    strategy:
+      matrix:
+        include:
+          - os: windows-latest
+            archive: image_decomposition-windows-x86_64.zip
+          - os: ubuntu-latest
+            archive: image_decomposition-linux-x86_64.tar.gz
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - run: rustup update stable && rustup default stable
+      - run: cargo build --release
+
+      - name: Archive Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Compress-Archive -Path target/release/image_decomposition.exe, target/release/image_decomposition_cli.exe, README.md, LICENSE -DestinationPath ${{ matrix.archive }}
+
+      - name: Archive Linux
+        if: runner.os == 'Linux'
+        run: tar czf ${{ matrix.archive }} -C target/release image_decomposition image_decomposition_cli -C "$GITHUB_WORKSPACE" README.md LICENSE
+
+      - name: Déposer dans la page de version
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.ref_name }}" "${{ matrix.archive }}" --repo "${{ github.repository }}"
+
+      - name: Fichiers du lancement manuel
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.archive }}
+          path: ${{ matrix.archive }}

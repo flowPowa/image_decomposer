@@ -1,0 +1,27 @@
+[package]
+name = "image_decomposition"
+version = "1.0.0"
+edition = "2024"
+license = "MIT"
+description = "Décompose une image en calques de couleur et prépare les films de sérigraphie"
+default-run = "image_decomposition"
+
+[[bin]]
+name = "image_decomposition"
+path = "src/main.rs"
+
+[[bin]]
+name = "image_decomposition_cli"
+path = "src/bin/cli.rs"
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "bmp", "gif", "tiff"] }
+rayon = "1.12"
+rfd = "0.18"
+eframe = { version = "0.37", default-features = false, features = ["default_fonts", "wgpu", "wayland", "x11"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
